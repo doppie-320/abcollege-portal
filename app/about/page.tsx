@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
 import SiteNav, { ADMIN_MENU_LINKS, HOME_ADMIN_NAV_LINKS } from "@/components/NavigationHeader";
-import { getProfile, isAdmin, needsMFA } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
-import { hasEnvVars } from "@/lib/utils";
+import { getProfile, isAdmin } from "@/lib/auth";
 
 export const instant = false;
 
@@ -39,29 +37,17 @@ const sections = [
 ];
 
 export default async function AboutPage() {
-  let preview = false;
-  if (process.env.NODE_ENV === "development") {
-    if (!hasEnvVars) {
-      preview = true;
-    } else {
-      const supabase = await createClient();
-      const { data } = await supabase.auth.getClaims();
-      preview = !data?.claims?.sub || await needsMFA(supabase);
-    }
-  }
-
-  const profile = preview ? null : await getProfile();
-  const admin = profile ? await isAdmin() : false;
+  const [profile, admin] = await Promise.all([getProfile(), isAdmin()]);
 
   return (
     <>
       <SiteNav
-        initials={profile?.initials ?? "P"}
-        name={profile?.name ?? "Local preview"}
-        userId={profile?.id ?? ""}
-        avatarUrl={profile?.avatarUrl ?? ""}
-        links={admin || preview ? HOME_ADMIN_NAV_LINKS : undefined}
-        menuLinks={admin || preview ? ADMIN_MENU_LINKS : undefined}
+        initials={profile.initials}
+        name={profile.name}
+        userId={profile.id}
+        avatarUrl={profile.avatarUrl}
+        links={admin ? HOME_ADMIN_NAV_LINKS : undefined}
+        menuLinks={admin ? ADMIN_MENU_LINKS : undefined}
       />
       <main className="page-wrap">
         <header>
