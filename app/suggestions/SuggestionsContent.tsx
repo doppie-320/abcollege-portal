@@ -2,14 +2,14 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Inbox, Lightbulb, Plus, Search, X } from "lucide-react";
+import { useRouter } from "next/navigation";
 import SiteNav, { ADMIN_MENU_LINKS, HOME_ADMIN_NAV_LINKS, PAGE_RESELECT_EVENT } from "@/components/NavigationHeader";
 import Select from "@/components/Select";
 import { toast } from "@/components/Toaster";
 import type { Profile } from "@/lib/auth";
+import { createSuggestion } from "./actions";
 import {
-  createSuggestion,
   deleteSuggestion,
-  fetchSuggestions,
   updateSuggestion,
 } from "@/lib/mock/suggestions-db";
 import {
@@ -28,6 +28,7 @@ import { CategoryIcon, toneClass } from "./ui";
 type Props = {
   profile: Profile;
   isAdmin: boolean;
+  initialSuggestions: Suggestion[];
 };
 
 type Sort = "newest" | "oldest";
@@ -57,12 +58,13 @@ function reinsert<T>(list: T[], index: number, item: T): T[] {
   return next;
 }
 
-export default function SuggestionsContent({ profile, isAdmin }: Props) {
+export default function SuggestionsContent({ profile, isAdmin, initialSuggestions }: Props) {
+  const router = useRouter();
   const viewer = useMemo<SuggestionAuthor>(
     () => ({ id: profile.id, name: profile.name, initials: profile.initials, avatarUrl: profile.avatarUrl }),
     [profile.id, profile.name, profile.initials, profile.avatarUrl],
   );
-  const [suggestions, setSuggestions] = useState<Suggestion[]>(() => fetchSuggestions(viewer, isAdmin));
+  const [suggestions, setSuggestions] = useState<Suggestion[]>(initialSuggestions);
   const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(() => new Set());
   /** The card that was just saved, and how loudly to point it out. */
   const [flash, setFlash] = useState<{ id: string; kind: "new" | "edit" } | null>(null);
@@ -75,10 +77,14 @@ export default function SuggestionsContent({ profile, isAdmin }: Props) {
 
   // Clicking "Suggestion Box" while already here reloads the list.
   useEffect(() => {
-    const reload = () => setSuggestions(fetchSuggestions(viewer, isAdmin));
+    const reload = () => router.refresh();
     window.addEventListener(PAGE_RESELECT_EVENT, reload);
     return () => window.removeEventListener(PAGE_RESELECT_EVENT, reload);
-  }, [viewer, isAdmin]);
+  }, [router]);
+
+  useEffect(() => {
+    setSuggestions(initialSuggestions);
+  }, [initialSuggestions]);
 
   useEffect(() => {
     if (!flash) return;
@@ -172,8 +178,8 @@ export default function SuggestionsContent({ profile, isAdmin }: Props) {
 
     const tempId = `temp-${Date.now()}`;
     const placeholder: Suggestion = {
-      id: tempId,
       ...input,
+      id: tempId,
       authorId: viewer.id,
       author: viewer,
       createdAt: new Date().toISOString(),
@@ -182,7 +188,8 @@ export default function SuggestionsContent({ profile, isAdmin }: Props) {
     setSuggestions((current) => [placeholder, ...current]);
     setPending(tempId, true);
     try {
-      const saved = await createSuggestion(viewer, input);
+      const savedRow = await createSuggestion(input);
+      const saved: Suggestion = { ...savedRow, author: viewer };
       setSuggestions((current) => current.map((item) => (item.id === tempId ? saved : item)));
       setFlash({ id: saved.id, kind: "new" });
       toast(input.anonymous ? "Dropped in the box — anonymously." : "Dropped in the box. Thanks for speaking up!", "success");
@@ -385,7 +392,7 @@ export default function SuggestionsContent({ profile, isAdmin }: Props) {
                       isOwn={isOwn(suggestion)}
                       isAdmin={isAdmin}
                       pending={pendingIds.has(suggestion.id)}
-                      flash={flash?.id === suggestion.id ? flash.kind : null}
+                      flash={flash && flash.id === suggestion.id ? flash.kind : null}
                       index={index}
                       onEdit={(target) => setEditing({ suggestion: target })}
                       onDelete={setDeleting}
