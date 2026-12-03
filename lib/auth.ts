@@ -203,6 +203,22 @@ export const getProfile = cache(async (): Promise<Profile> => {
   const lastName = clean(user?.last_name ?? metadata.last_name);
   const avatarPath = user?.avatar_path;
 
+  const courseId = toId(metadata.course_id);
+  const yearLevelId = toId(metadata.year_level);
+
+  const [{ data: course }, { data: yearLevel }] = await Promise.all([
+    courseId === null
+      ? Promise.resolve({ data: null })
+      : supabase.from("courses").select("id, name").eq("id", courseId).maybeSingle(),
+    yearLevelId === null
+      ? Promise.resolve({ data: null })
+      : supabase
+          .from("yearlevels")
+          .select("id, name")
+          .eq("id", yearLevelId)
+          .maybeSingle(),
+  ]);
+
   const avatars = supabase.storage.from("avatars");
   const avatarUrl = avatarPath ? avatars.getPublicUrl(avatarPath).data.publicUrl : "";
   const avatarFullUrl = avatarPath ? avatars.getPublicUrl(fullAvatarPath(avatarPath)).data.publicUrl : "";
