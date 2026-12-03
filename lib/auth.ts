@@ -97,7 +97,7 @@ export async function getProfile(): Promise<Profile> {
   const courseId = toId(metadata.course_id);
   const yearLevelId = toId(metadata.year_level);
 
-  const [{ data: course }, { data: yearLevel }, { data: adminRow }] = await Promise.all([
+  const [{ data: course }, { data: yearLevel }] = await Promise.all([
     courseId === null
       ? Promise.resolve({ data: null })
       : supabase.from("courses").select("id, name").eq("id", courseId).maybeSingle(),
@@ -108,9 +108,6 @@ export async function getProfile(): Promise<Profile> {
           .select("id, name")
           .eq("id", yearLevelId)
           .maybeSingle(),
-    // The admins table has no role column yet, so a failed read just means
-    // "no role" rather than failing the whole profile.
-    supabase.from("admins").select("role").eq("id", authUser.id).maybeSingle(),
   ]);
 
   const avatars = supabase.storage.from("avatars");
@@ -129,7 +126,7 @@ export async function getProfile(): Promise<Profile> {
     yearLevel: toDisplay(yearLevel?.name),
     avatarUrl: avatarUrl,
     avatarFullUrl,
-    role: clean(adminRow?.role)
+    role: "",
   };
 }
 

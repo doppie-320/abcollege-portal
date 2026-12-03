@@ -257,7 +257,7 @@ export default function SuggestionModal({ suggestion, draft, initialError = "", 
               {anonymous ? (
                 <>
                   <VenetianMask size={14} strokeWidth={2} aria-hidden="true" />
-                  Admins will see &ldquo;Anonymous student&rdquo;. You can still edit or delete it.
+                  Admins will see &ldquo;Anonymous&rdquo;. You can still edit or delete it.
                 </>
               ) : (
                 <>

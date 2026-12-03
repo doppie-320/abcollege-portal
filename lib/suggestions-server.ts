@@ -8,7 +8,9 @@ import {
 } from "@/lib/suggestions";
 
 type SuggestionRow = {
-  user_id: string;
+  suggestion_id: number;
+  user_id: string | null;
+  hashed_id: string | null;
   created_at: string;
   category: string;
   title: string;
@@ -47,6 +49,10 @@ function toCategory(value: string): SuggestionCategory {
   return value;
 }
 
+export function hashSuggestionUserId(userId: string): string {
+  return createHash("sha256").update(userId).digest("hex");
+}
+
 /** Reads the current viewer's suggestions, or the full board for an admin. */
 export async function fetchSuggestions(
   supabase: SupabaseClient,
@@ -55,10 +61,11 @@ export async function fetchSuggestions(
 ): Promise<Suggestion[]> {
   let query = supabase
     .from("suggestions")
-    .select("user_id, created_at, category, title, body, anonymous")
+    .select("suggestion_id, user_id, hashed_id, created_at, category, title, body, anonymous")
     .order("created_at", { ascending: false });
 
-  if (!isAdmin) query = query.eq("user_id", viewer.id);
+  const viewerHash = hashSuggestionUserId(viewer.id);
+  if (!isAdmin) query = query.or(`user_id.eq.${viewer.id},hashed_id.eq.${viewerHash}`);
 
   const { data, error } = await query;
   if (error) throw error;
@@ -67,7 +74,7 @@ export async function fetchSuggestions(
   const authorIds = [
     ...new Set(
       rows
-        .filter((row) => !row.anonymous || row.user_id === viewer.id)
+        .filter((row) => !row.anonymous && row.user_id !== null)
         .map((row) => row.user_id)
         .filter((id) => id !== viewer.id),
     ),
@@ -85,20 +92,19 @@ export async function fetchSuggestions(
   }
 
   return rows.map((row) => {
-    const own = row.user_id === viewer.id;
+    const own = row.anonymous ? row.hashed_id === viewerHash : row.user_id === viewer.id;
     const hidden = row.anonymous && !own;
+    const authorId = row.user_id ?? "";
     return {
-      id: hidden
-        ? `anonymous:${createHash("sha256").update(`${row.user_id}:${row.created_at}`).digest("hex")}`
-        : `${row.user_id}:${row.created_at}`,
+      id: String(row.suggestion_id),
       category: toCategory(row.category),
       title: row.title,
       body: row.body,
-      authorId: hidden ? "" : row.user_id,
-      author: hidden
+      authorId: own ? viewer.id : hidden ? "" : authorId,
+      author: row.anonymous
         ? null
-        : authors.get(row.user_id) ?? {
-            id: row.user_id,
+        : authors.get(authorId) ?? {
+            id: authorId,
             name: "SOE member",
             initials: "?",
             avatarUrl: "",

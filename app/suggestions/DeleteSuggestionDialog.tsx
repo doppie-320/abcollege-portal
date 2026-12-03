@@ -61,7 +61,7 @@ export default function DeleteSuggestionDialog({ suggestion, mode, onCancel, onC
     setTimeout(onDone, stamp + TOSS_MS + FADE_MS);
   }
 
-  const author = suggestion.anonymous || !suggestion.author ? "Anonymous student" : suggestion.author.name;
+  const author = suggestion.anonymous ? "Anonymous" : suggestion.author?.name ?? "SOE member";
 
   return (
     <div className={`sgdBackdrop${phase === "closing" ? " isClosing" : ""}`} {...backdrop}>

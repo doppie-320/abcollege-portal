@@ -36,7 +36,7 @@ export default function SuggestionCard({ suggestion, isOwn, isAdmin, pending, fl
     return () => observer.disconnect();
   }, [body, expanded]);
 
-  const who = isOwn ? "You" : anonymous || !author ? "Anonymous student" : author.name;
+  const who = anonymous ? "Anonymous" : isOwn ? "You" : author?.name ?? "Unknown student";
   const classes = ["sgCard", toneClass(category)];
   if (pending) classes.push("isPending");
   if (flash === "new") classes.push("isFlash");
@@ -80,10 +80,10 @@ export default function SuggestionCard({ suggestion, isOwn, isAdmin, pending, fl
           <AuthorAvatar author={author} anonymous={anonymous} />
           <span className="sgWhoText">
             <span className="sgWhoName">{who}</span>
-            {anonymous && (
-              <span className="mono sgAnonBadge" title={isOwn ? "The council sees this as an anonymous student" : undefined}>
+            {anonymous && isOwn && (
+              <span className="mono sgAnonBadge" title="The council sees this as anonymous">
                 <VenetianMask size={11} strokeWidth={2.2} aria-hidden="true" />
-                {isOwn ? "Hidden from council" : "Anonymous"}
+                Hidden from council
               </span>
             )}
           </span>

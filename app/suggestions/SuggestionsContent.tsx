@@ -7,11 +7,7 @@ import SiteNav, { ADMIN_MENU_LINKS, HOME_ADMIN_NAV_LINKS, PAGE_RESELECT_EVENT } 
 import Select from "@/components/Select";
 import { toast } from "@/components/Toaster";
 import type { Profile } from "@/lib/auth";
-import { createSuggestion } from "./actions";
-import {
-  deleteSuggestion,
-  updateSuggestion,
-} from "@/lib/mock/suggestions-db";
+import { createSuggestion, deleteSuggestion, updateSuggestion } from "./actions";
 import {
   CATEGORY_LABELS,
   SUGGESTION_CATEGORIES,
@@ -154,11 +150,17 @@ export default function SuggestionsContent({ profile, isAdmin, initialSuggestion
   // Every change shows at once and is rolled back if the save fails.
   async function save(input: SuggestionInput, original?: Suggestion) {
     if (original) {
-      const patched: Suggestion = { ...original, ...input, updatedAt: new Date().toISOString() };
+      const patched: Suggestion = {
+        ...original,
+        ...input,
+        author: input.anonymous ? null : viewer,
+        updatedAt: new Date().toISOString(),
+      };
       setSuggestions((current) => current.map((item) => (item.id === original.id ? patched : item)));
       setPending(original.id, true);
       try {
-        const saved = await updateSuggestion(viewer, input);
+        const savedRow = await updateSuggestion(input, original.id, original.anonymous);
+        const saved: Suggestion = { ...savedRow, author: savedRow.anonymous ? null : viewer };
         setSuggestions((current) => current.map((item) => (item.id === original.id ? saved : item)));
         setFlash({ id: saved.id, kind: "edit" });
         toast("Suggestion updated.", "success");
@@ -181,7 +183,7 @@ export default function SuggestionsContent({ profile, isAdmin, initialSuggestion
       ...input,
       id: tempId,
       authorId: viewer.id,
-      author: viewer,
+      author: input.anonymous ? null : viewer,
       createdAt: new Date().toISOString(),
       updatedAt: null,
     };
@@ -189,7 +191,7 @@ export default function SuggestionsContent({ profile, isAdmin, initialSuggestion
     setPending(tempId, true);
     try {
       const savedRow = await createSuggestion(input);
-      const saved: Suggestion = { ...savedRow, author: viewer };
+      const saved: Suggestion = { ...savedRow, author: savedRow.anonymous ? null : viewer };
       setSuggestions((current) => current.map((item) => (item.id === tempId ? saved : item)));
       setFlash({ id: saved.id, kind: "new" });
       toast(input.anonymous ? "Dropped in the box — anonymously." : "Dropped in the box. Thanks for speaking up!", "success");
@@ -206,7 +208,10 @@ export default function SuggestionsContent({ profile, isAdmin, initialSuggestion
     const index = suggestions.findIndex((item) => item.id === target.id);
     setSuggestions((current) => current.filter((item) => item.id !== target.id));
     try {
-      await deleteSuggestion(viewer, isAdmin, target.id);
+      await deleteSuggestion({
+        id: target.id,
+        anonymous: target.anonymous,
+      });
       toast(isOwn(target) ? "Suggestion deleted." : "Suggestion removed from the board.", "success");
     } catch (error) {
       console.error("[suggestions] delete failed:", error);
