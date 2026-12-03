@@ -1,17 +1,23 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useState, type CSSProperties, type SubmitEvent } from "react";
+import { startTransition, useActionState, useEffect, useState, type CSSProperties, type ReactNode, type SubmitEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import ErrorCode from "@/components/ErrorCode";
+import type { ErrorDetails } from "@/lib/authErrors";
+import { STUDENT_ID_FORMAT_ERROR, STUDENT_ID_RE, normalizeStudentId } from "@/lib/student-id";
 import DatePicker from "@/components/DatePicker";
 import Select from "@/components/Select";
 import ConfirmDialog, { USER_ICON } from "@/app/home/ConfirmDialog";
-import { register, registerWithGoogle } from "./actions";
+import EmbeddedBrowserHint from "@/components/EmbeddedBrowserHint";
+import { settle } from "@/lib/actionResult";
+import { discardUnfinishedSignup, register, registerWithGoogle } from "./actions";
 
 type Course = {
   id: number;
   name: string;
+  short_name: string;
 };
 
 type YearLevel = {
@@ -30,7 +36,8 @@ type SignupFormProps = {
   yearLevels: YearLevel[];
   /** Set when the user just came back from Google and still needs to fill in their details. */
   googleUser: GoogleUser | null;
-  oauthFailed: boolean;
+  /** Why the auth callback sent the user back here. */
+  urlError: (ErrorDetails & { message: string }) | null;
 };
 
 const TODAY_ISO = new Date().toISOString().slice(0, 10);
@@ -66,7 +73,6 @@ const EMPTY_FIELDS: Fields = {
 type Errors = Partial<Record<keyof Fields, string>>;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const STUDENT_ID_RE = /^[a-zA-Z]{3}\d{8}$/;
 
 function validate(fields: Fields): Errors {
   const errors: Errors = {};
@@ -82,8 +88,8 @@ function validate(fields: Fields): Errors {
 
   if (!fields.studentId.trim()) {
     errors.studentId = "Student ID is required.";
-  } else if (!STUDENT_ID_RE.test(fields.studentId.trim())) {
-    errors.studentId = "Must be 3 letters followed by 8 numbers (e.g. ABC12345678).";
+  } else if (!STUDENT_ID_RE.test(normalizeStudentId(fields.studentId))) {
+    errors.studentId = STUDENT_ID_FORMAT_ERROR;
   }
 
   if (fields.birthday && new Date(fields.birthday) > new Date()) {
@@ -138,8 +144,8 @@ function validateGoogleFields(fields: GoogleFields): GoogleErrors {
 
   if (!fields.studentId.trim()) {
     errors.studentId = "Student ID is required.";
-  } else if (!STUDENT_ID_RE.test(fields.studentId.trim())) {
-    errors.studentId = "Must be 3 letters followed by 8 numbers (e.g. ABC12345678).";
+  } else if (!STUDENT_ID_RE.test(normalizeStudentId(fields.studentId))) {
+    errors.studentId = STUDENT_ID_FORMAT_ERROR;
   }
 
   if (!fields.yearLevel) errors.yearLevel = "Select a year level.";
@@ -154,7 +160,7 @@ function validateGoogleFields(fields: GoogleFields): GoogleErrors {
 
 type Step = "form" | "googleDetails" | "googleConfirm";
 
-export default function SignupForm({courses, yearLevels, googleUser, oauthFailed}: SignupFormProps) {
+export default function SignupForm({courses, yearLevels, googleUser, urlError}: SignupFormProps) {
   const [fields, setFields] = useState<Fields>(EMPTY_FIELDS);
   const [errors, setErrors] = useState<Errors>({});
   const [showPassword, setShowPassword] = useState(false);
@@ -171,8 +177,7 @@ export default function SignupForm({courses, yearLevels, googleUser, oauthFailed
   const [googleLoading, setGoogleLoading] = useState(false);
   // Only for a failed click here; the URL error comes in fresh as a prop.
   const [googleError, setGoogleError] = useState("");
-  const shownGoogleError =
-    googleError || (oauthFailed ? "Sign up with Google failed. Please try again." : "");
+  const shownGoogleError = googleError || urlError?.message || "";
 
   // cacheComponents keeps this component's state when navigating away and back,
   // so the initial values above can be stale. When a (different) Google user
@@ -210,9 +215,20 @@ export default function SignupForm({courses, yearLevels, googleUser, oauthFailed
     return () => setHandledState(state);
   }, [state]);
 
+  // Pressing Back on Google's page can restore this page from the browser's
+  // back/forward cache exactly as it was left: with the Google button still
+  // disabled on "Redirecting…".
+  useEffect(() => {
+    function handlePageShow(event: PageTransitionEvent) {
+      if (event.persisted) setGoogleLoading(false);
+    }
+    window.addEventListener("pageshow", handlePageShow);
+    return () => window.removeEventListener("pageshow", handlePageShow);
+  }, []);
+
   const courseOptions = courses.map((course) => ({
     value: String(course.id),
-    label: course.name,
+    label: <><strong>{course.short_name}</strong> - {course.name}</>,
   }));
 
   const yearLevelsOptions = yearLevels.map((yearLevel) => ({
@@ -220,7 +236,7 @@ export default function SignupForm({courses, yearLevels, googleUser, oauthFailed
     label: yearLevel.name,
   }));
 
-  const labelOf = (options: { value: string; label: string }[], value: string) =>
+  const labelOf = (options: { value: string; label: ReactNode }[], value: string) =>
     options.find((option) => option.value === value)?.label ?? value;
 
   function setField<K extends keyof Fields>(key: K, value: Fields[K]) {
@@ -240,13 +256,16 @@ export default function SignupForm({courses, yearLevels, googleUser, oauthFailed
 
     if (Object.keys(nextErrors).length === 0) {
       const supabase = createClient();
-      const trimmedStudentId = fields.studentId.trim();
+      const trimmedStudentId = normalizeStudentId(fields.studentId);
 
       // Check if the student ID exists in the students table
       const { data: existingStudent } = await supabase
         .from("students") // Adjust table name if stored in user_requests or users
         .select("id")
-        .eq("student_id", trimmedStudentId)
+        // Case-insensitive, to catch IDs saved in lowercase before they were capitalised.
+        // The ID is letters and numbers only by now, so ilike sees no wildcards.
+        .ilike("student_id", trimmedStudentId)
+        .limit(1)
         .maybeSingle();
 
       if (existingStudent) {
@@ -259,8 +278,11 @@ export default function SignupForm({courses, yearLevels, googleUser, oauthFailed
       
       const formData = new FormData(form);
 
+      formData.set("studentId", trimmedStudentId);
       formData.set("yearLevelId", fields.yearLevel);
       formData.set("courseId", fields.program);
+      formData.set("birthday", fields.birthday);
+      formData.set("birthdayConsent", String(fields.birthdayConsent));
 
       setSuccessDismissed(false);
       startTransition(() => formAction(formData));
@@ -302,9 +324,12 @@ export default function SignupForm({courses, yearLevels, googleUser, oauthFailed
   }
 
   async function handleGoogleCancel() {
-    // Drop the half-finished Google session so the regular form starts clean.
-    const supabase = createClient();
-    await supabase.auth.signOut();
+    // Drop the half-finished Google session so the regular form starts clean,
+    // along with the auth user Google sign-in created, so this email can still
+    // sign up with a password.
+    await settle(discardUnfinishedSignup());
+    // The server cleared the session cookies; this clears the browser client too.
+    await createClient().auth.signOut({ scope: "local" });
     setGoogleFields(EMPTY_GOOGLE_FIELDS);
     setGoogleErrors({});
     setStep("form");
@@ -314,16 +339,15 @@ export default function SignupForm({courses, yearLevels, googleUser, oauthFailed
     const formData = new FormData();
     formData.set("firstName", googleFields.firstName);
     formData.set("lastName", googleFields.lastName);
-    formData.set("studentId", googleFields.studentId);
+    formData.set("studentId", normalizeStudentId(googleFields.studentId));
     formData.set("yearLevelId", googleFields.yearLevel);
     formData.set("courseId", googleFields.program);
+    formData.set("birthday", googleFields.birthday);
+    formData.set("birthdayConsent", String(googleFields.birthdayConsent));
 
     setSuccessDismissed(false);
     startTransition(() => googleFormAction(formData));
   }
-
-  const googleConfirmDisabled =
-    googlePending || (Boolean(googleFields.birthday) && !googleFields.birthdayConsent);
 
   return (
     <>
@@ -442,20 +466,8 @@ export default function SignupForm({courses, yearLevels, googleUser, oauthFailed
               </div>
             </div>
 
-            <div className="field">
-              <label htmlFor="gStudentId">Student ID</label>
-              <input
-                id="gStudentId"
-                type="text"
-                placeholder="e.g. SOE12345678"
-                value={googleFields.studentId}
-                onChange={(e) => setGoogleField("studentId", e.target.value)}
-              />
-              {googleErrors.studentId && <p className="error">{googleErrors.studentId}</p>}
-            </div>
-
             <div className="fieldRow">
-              <div className="field fieldNarrow">
+              <div className="field">
                 <label htmlFor="gYearLevel">Year Level</label>
                 <Select
                   id="gYearLevel"
@@ -466,36 +478,49 @@ export default function SignupForm({courses, yearLevels, googleUser, oauthFailed
                 />
                 {googleErrors.yearLevel && <p className="error">{googleErrors.yearLevel}</p>}
               </div>
-              <div className="field fieldWide">
-                <label htmlFor="gProgram">Program</label>
-                <Select
-                  id="gProgram"
-                  value={googleFields.program}
-                  onChange={(v) => setGoogleField("program", v)}
-                  options={courseOptions}
-                  placeholder="Select program"
+              <div className="field">
+                <label htmlFor="gBirthday">
+                  Birthday <span className="optionalTag">(optional)</span>
+                </label>
+                <DatePicker
+                  id="gBirthday"
+                  value={googleFields.birthday}
+                  onChange={(v) => setGoogleField("birthday", v)}
+                  placeholder="Select date"
+                  max={TODAY_ISO}
+                  modalQuery={MODAL_QUERY}
                 />
-                {googleErrors.program && <p className="error">{googleErrors.program}</p>}
+                {googleErrors.birthday && <p className="error">{googleErrors.birthday}</p>}
               </div>
             </div>
 
+            <p className="fieldHint">
+              Leave the birthday blank if you&apos;d rather not share it — you&apos;ll confirm
+              how it&apos;s used on the next step.
+            </p>
+
             <div className="field">
-              <label htmlFor="gBirthday">
-                Birthday <span className="optionalTag">(optional)</span>
-              </label>
-              <DatePicker
-                id="gBirthday"
-                value={googleFields.birthday}
-                onChange={(v) => setGoogleField("birthday", v)}
-                placeholder="Select date"
-                max={TODAY_ISO}
-                modalQuery={MODAL_QUERY}
+              <label htmlFor="gStudentId">Student ID</label>
+              <input
+                id="gStudentId"
+                type="text"
+                placeholder="e.g. SOE12345678"
+                value={googleFields.studentId}
+                onChange={(e) => setGoogleField("studentId", e.target.value.toUpperCase())}
               />
-              {googleErrors.birthday && <p className="error">{googleErrors.birthday}</p>}
-              <p className="fieldHint">
-                Leave blank if you&apos;d rather not share it — you&apos;ll confirm how
-                it&apos;s used on the next step.
-              </p>
+              {googleErrors.studentId && <p className="error">{googleErrors.studentId}</p>}
+            </div>
+
+            <div className="field">
+              <label htmlFor="gProgram">Program</label>
+              <Select
+                id="gProgram"
+                value={googleFields.program}
+                onChange={(v) => setGoogleField("program", v)}
+                options={courseOptions}
+                placeholder="Select program"
+              />
+              {googleErrors.program && <p className="error">{googleErrors.program}</p>}
             </div>
 
             <div className="stepActions">
@@ -532,7 +557,7 @@ export default function SignupForm({courses, yearLevels, googleUser, oauthFailed
             </li>
             <li>
               <span>Student ID</span>
-              <strong>{googleFields.studentId}</strong>
+              <strong>{normalizeStudentId(googleFields.studentId)}</strong>
             </li>
             <li>
               <span>Year Level</span>
@@ -540,11 +565,11 @@ export default function SignupForm({courses, yearLevels, googleUser, oauthFailed
             </li>
             <li>
               <span>Program</span>
-              <strong>{labelOf(courseOptions, googleFields.program)}</strong>
+              <div className="summaryValue">{labelOf(courseOptions, googleFields.program)}</div>
             </li>
             <li>
               <span>Birthday</span>
-              <strong>{googleFields.birthday || "Not shared"}</strong>
+              <strong>{!googleFields.birthday ? "Not shared" : googleFields.birthdayConsent ? googleFields.birthday : `${googleFields.birthday} (hidden)`}</strong>
             </li>
           </ul>
 
@@ -557,12 +582,17 @@ export default function SignupForm({courses, yearLevels, googleUser, oauthFailed
               />
               <span>
                 I consent to my birthday being visible on the SOE Hub shared calendar
-                (e.g. for birthday shoutouts). Leaving this unchecked keeps it private.
+                (e.g. for birthday shoutouts). If you leave this unchecked, it&apos;s saved but hidden from other members.
               </span>
             </label>
           )}
 
-          {googleState.error && <p className="formError" role="alert">{googleState.error}</p>}
+          {googleState.error && (
+            <p className="formError" role="alert">
+              {googleState.error}
+              <ErrorCode code={googleState.code} reference={googleState.reference} />
+            </p>
+          )}
 
           <div className="stepActions">
             <button
@@ -578,7 +608,7 @@ export default function SignupForm({courses, yearLevels, googleUser, oauthFailed
               className="btn submitBtn"
               style={{ flex: 1 }}
               onClick={handleGoogleConfirm}
-              disabled={googleConfirmDisabled}
+              disabled={googlePending}
             >
               {googlePending ? "Working..." : "Request account"}
             </button>
@@ -606,7 +636,7 @@ export default function SignupForm({courses, yearLevels, googleUser, oauthFailed
                   id="firstName"
                   name="firstName"
                   type="text"
-                  placeholder="e.g. Iya"
+                  placeholder="e.g. Juan"
                   value={fields.firstName}
                   onChange={(e) => setField("firstName", e.target.value)}
                 />
@@ -618,7 +648,7 @@ export default function SignupForm({courses, yearLevels, googleUser, oauthFailed
                   id="lastName"
                   name="lastName"
                   type="text"
-                  placeholder="e.g. Rei"
+                  placeholder="e.g. dela Cruz"
                   value={fields.lastName}
                   onChange={(e) => setField("lastName", e.target.value)}
                 />
@@ -632,7 +662,7 @@ export default function SignupForm({courses, yearLevels, googleUser, oauthFailed
                 id="email"
                 name="email"
                 type="email"
-                placeholder="e.g. lyarei@gmail.com"
+                placeholder="e.g. juan.delacruz@gmail.com"
                 value={fields.email}
                 onChange={(e) => setField("email", e.target.value)}
               />
@@ -676,7 +706,7 @@ export default function SignupForm({courses, yearLevels, googleUser, oauthFailed
                 />
                 <span>
                   I consent to my birthday being visible on the SOE Hub shared calendar
-                  (e.g. for birthday shoutouts). Leaving this unchecked keeps it private.
+                  (e.g. for birthday shoutouts). If you leave this unchecked, it&apos;s saved but hidden from other members.
                 </span>
               </label>
             )}
@@ -689,7 +719,7 @@ export default function SignupForm({courses, yearLevels, googleUser, oauthFailed
                 type="text"
                 placeholder="e.g. SOE12345678"
                 value={fields.studentId}
-                onChange={(e) => setField("studentId", e.target.value)}
+                onChange={(e) => setField("studentId", e.target.value.toUpperCase())}
               />
               {errors.studentId && <p className="error">{errors.studentId}</p>}
             </div>
@@ -751,7 +781,12 @@ export default function SignupForm({courses, yearLevels, googleUser, oauthFailed
               {errors.confirmPassword && <p className="error">{errors.confirmPassword}</p>}
             </div>
 
-            {state.error && !emailTaken && <p className="formError" role="alert">{state.error}</p>}
+            {state.error && !emailTaken && (
+              <p className="formError" role="alert">
+                {state.error}
+                <ErrorCode code={state.code} reference={state.reference} />
+              </p>
+            )}
 
             <button
               type="submit"
@@ -777,7 +812,14 @@ export default function SignupForm({courses, yearLevels, googleUser, oauthFailed
             {googleLoading ? "Redirecting…" : "Sign up with Google"}
           </button>
 
-          {shownGoogleError && <p className="error">{shownGoogleError}</p>}
+          <EmbeddedBrowserHint />
+
+          {shownGoogleError && (
+            <p className="error" role="alert">
+              {shownGoogleError}
+              {!googleError && <ErrorCode code={urlError?.code} reference={urlError?.reference} />}
+            </p>
+          )}
           
         </div>
       )}
@@ -791,7 +833,9 @@ export default function SignupForm({courses, yearLevels, googleUser, oauthFailed
           message={
             <>
               There&apos;s already an account for <strong>{fields.email.trim()}</strong>.
-              Do you want to log in instead?
+              Do you want to log in instead? If you started signing up with Google
+              but didn&apos;t finish, choose &ldquo;Sign up with Google&rdquo; below to
+              finish your request.
             </>
           }
           confirmLabel="Go to log in"
@@ -843,7 +887,7 @@ export default function SignupForm({courses, yearLevels, googleUser, oauthFailed
         }
 
         .promo .footMono {
-          font-family: "IBM Plex Mono", monospace;
+          font-family: "DM Mono", monospace;
           font-size: 11.5px;
           color: #6e86a8;
           margin-top: 48px;
@@ -956,6 +1000,10 @@ export default function SignupForm({courses, yearLevels, googleUser, oauthFailed
           color: var(--ink-soft);
         }
 
+        .summaryValue {
+          text-align: right;
+        }
+
         .formside h2 {
           font-size: 26px;
           margin-bottom: 4px;
@@ -996,14 +1044,6 @@ export default function SignupForm({courses, yearLevels, googleUser, oauthFailed
           flex: 1;
           min-width: 0;
           margin-bottom: 4px;
-        }
-
-        .fieldRow > .fieldNarrow {
-          flex: 0 0 130px;
-        }
-
-        .fieldRow > .fieldWide {
-          flex: 1;
         }
 
         .passField {
@@ -1232,7 +1272,7 @@ export default function SignupForm({courses, yearLevels, googleUser, oauthFailed
         }
 
         .successTicket dt {
-          font-family: "IBM Plex Mono", monospace;
+          font-family: "DM Mono", monospace;
           font-size: 10.5px;
           letter-spacing: 0.08em;
           text-transform: uppercase;
@@ -1346,7 +1386,7 @@ export default function SignupForm({courses, yearLevels, googleUser, oauthFailed
         }
 
         .stepLabel {
-          font-family: "IBM Plex Mono", monospace;
+          font-family: "Inter", sans-serif;
           font-size: 10.5px;
           letter-spacing: 0.04em;
           text-transform: uppercase;

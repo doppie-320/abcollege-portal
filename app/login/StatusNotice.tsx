@@ -1,5 +1,7 @@
 "use client";
 
+import type { ReactNode } from "react";
+import ErrorCode from "@/components/ErrorCode";
 import type { Notice, NoticeKind } from "./messages";
 
 const KINDS: Record<
@@ -32,9 +34,12 @@ const KINDS: Record<
 export default function StatusNotice({
   notice,
   onDismiss,
+  children,
 }: {
   notice: Notice;
   onDismiss: () => void;
+  /** Shown under the message, e.g. a button that fixes the problem. */
+  children?: ReactNode;
 }) {
   const kind = KINDS[notice.kind];
 
@@ -49,6 +54,8 @@ export default function StatusNotice({
         <span className="eyebrowLine">{kind.eyebrow}</span>
         <p className="title">{kind.title}</p>
         <p className="message">{notice.message}</p>
+        <ErrorCode code={notice.code} reference={notice.reference} />
+        {children}
       </div>
 
       <button type="button" className="close" aria-label="Dismiss" onClick={onDismiss}>
@@ -115,7 +122,7 @@ export default function StatusNotice({
 
         .eyebrowLine {
           display: block;
-          font-family: "IBM Plex Mono", monospace;
+          font-family: "DM Mono", monospace;
           font-size: 10px;
           letter-spacing: 0.08em;
           color: ${kind.accent};
@@ -123,7 +130,7 @@ export default function StatusNotice({
         }
 
         .title {
-          font-family: "Space Grotesk", sans-serif;
+          font-family: "Sora", sans-serif;
           font-size: 15px;
           font-weight: 600;
           color: var(--navy-deep);

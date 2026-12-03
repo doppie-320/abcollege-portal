@@ -12,6 +12,7 @@ import {
   type AttendanceStatus,
 } from "@/lib/attendance";
 import type { EventScanner } from "@/lib/attendance-server";
+import { normalizeStudentId } from "@/lib/student-id";
 import LocalTime from "@/app/attendance/LocalTime";
 import { SplitBar } from "@/app/attendance/motion";
 import {
@@ -28,7 +29,7 @@ import {
   PersonChip,
   StatStrip,
 } from "@/app/attendance/ui";
-import { assignScanner, removeAttendance, removeScanner, resetStaticPass, setAttendance } from "../actions";
+import { assignScanner, removeAttendance, removeScanner, setAttendance } from "../actions";
 import ActionForm from "../ActionForm";
 import EventSettings, { type AttendanceSettings } from "./EventSettings";
 import RosterTable, { rosterName, type RosterRow } from "./RosterTable";
@@ -84,7 +85,6 @@ function scannerName(scanner: ScannerRow): string {
 
 type Confirming =
   | { kind: "record"; row: RosterRow }
-  | { kind: "pass"; row: RosterRow }
   | { kind: "scanner"; scanner: ScannerRow };
 
 /**
@@ -140,17 +140,6 @@ export default function EventAttendance({
     );
   }
 
-  // Nothing on this page changes, so there's no optimistic update; just report the outcome.
-  function resetPass(row: RosterRow) {
-    const formData = new FormData();
-    formData.set("userId", row.user_id);
-    startTransition(async () => {
-      const result: ActionResult = await settle(resetStaticPass({}, formData));
-      if (result.error) toast(`Couldn't reset ${rosterName(row)}'s static pass. ${result.error}`);
-      else toast(`${rosterName(row)}'s static pass was reset. Old copies no longer work.`, "success");
-    });
-  }
-
   function unassignScanner(scanner: ScannerRow) {
     mutate(
       { type: "removeScanner", userId: scanner.user_id },
@@ -161,11 +150,11 @@ export default function EventAttendance({
   }
 
   function recordOptimistically(formData: FormData) {
-    const studentId = text(formData, "studentId");
+    const studentId = normalizeStudentId(text(formData, "studentId"));
     const status = text(formData, "status") as AttendanceStatus;
     if (!studentId || (status !== "present" && status !== "rejected")) return;
 
-    const existing = report.find((row) => row.student_id === studentId);
+    const existing = report.find((row) => row.student_id?.toUpperCase() === studentId);
     apply({
       type: "record",
       row: {
@@ -258,7 +247,6 @@ export default function EventAttendance({
         eventName={event.event_name}
         exportHref={exportHref}
         onRemove={(row) => setConfirming({ kind: "record", row })}
-        onResetPass={(row) => setConfirming({ kind: "pass", row })}
       />
 
       <div className="grid grid-cols-2 items-start gap-6 max-[900px]:grid-cols-1">
@@ -278,7 +266,23 @@ export default function EventAttendance({
                 <input type="hidden" name="eventId" value={event.event_id} />
                 <label className="m-0">
                   <span className={FIELD_LABEL}>Student ID</span>
-                  <input type="text" name="studentId" required autoComplete="off" className={`${SUBTLE_FIELD} font-mono`} />
+                  <input
+                    type="text"
+                    name="studentId"
+                    required
+                    autoComplete="off"
+                    spellCheck={false}
+                    onChange={(e) => {
+                      // Capitalise as they type, keeping the cursor where it was.
+                      const input = e.currentTarget;
+                      const upper = input.value.toUpperCase();
+                      if (upper === input.value) return;
+                      const { selectionStart, selectionEnd } = input;
+                      input.value = upper;
+                      input.setSelectionRange(selectionStart, selectionEnd);
+                    }}
+                    className={`${SUBTLE_FIELD} font-mono`}
+                  />
                 </label>
                 <div>
                   <span className={FIELD_LABEL} id="manual-status-label">
@@ -415,35 +419,6 @@ export default function EventAttendance({
             detail={[confirming.row.student_id, confirming.row.course, confirming.row.year_level].filter(Boolean).join(" · ") || "—"}
             aside={<AttendanceBadge status={confirming.row.status} />}
             mark={{ icon: "trash", color: "bg-[#b3261e]" }}
-          />
-        </ConfirmDialog>
-      )}
-
-      {confirming?.kind === "pass" && (
-        <ConfirmDialog
-          tone="warning"
-          eyebrow="RESET · STATIC PASS"
-          icon={ICON_PATHS.id}
-          title="Reset this student's static pass?"
-          message={
-            <>
-              Every saved, printed or shared copy of <strong>{rosterName(confirming.row)}</strong>&rsquo;s static pass
-              stops working, at every event. They get a new one on their attendance page. Their live QR and this
-              event&rsquo;s record aren&rsquo;t affected.
-            </>
-          }
-          confirmLabel="Reset pass"
-          onCancel={() => setConfirming(null)}
-          onConfirm={() => {
-            setConfirming(null);
-            resetPass(confirming.row);
-          }}
-        >
-          <PersonChip
-            first={confirming.row.first_name}
-            last={confirming.row.last_name}
-            detail={[confirming.row.student_id, confirming.row.course, confirming.row.year_level].filter(Boolean).join(" · ") || "—"}
-            mark={{ icon: "id", color: "bg-orange" }}
           />
         </ConfirmDialog>
       )}

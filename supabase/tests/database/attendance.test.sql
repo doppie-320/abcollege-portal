@@ -3,11 +3,11 @@ BEGIN;
 
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 
-SELECT plan(34);
+SELECT plan(35);
 
 -- Fixtures --------------------------------------------------------------------
 
-INSERT INTO public.courses (id, name) VALUES (9001, 'Test Course');
+INSERT INTO public.courses (id, name, short_name) VALUES (9001, 'Test Course', 'TC');
 INSERT INTO public.yearlevels (id, name) VALUES (9001, 'Test Year');
 
 -- The signup trigger creates public.users and a pending user_requests row.
@@ -23,6 +23,8 @@ UPDATE public.user_requests SET request_status = 'accept'
 WHERE user_id <> 'a0000000-0000-0000-0000-000000000004';
 
 INSERT INTO public.admins (id) VALUES ('a0000000-0000-0000-0000-000000000001');
+INSERT INTO private.mfa_sessions (session_id, user_id)
+VALUES ('a0000000-0000-0000-0000-000000000001', 'a0000000-0000-0000-0000-000000000001');
 
 INSERT INTO public.students (id, student_id, year_level, course) VALUES
   ('a0000000-0000-0000-0000-000000000003', 'TEST-0003', 9001, 9001),
@@ -44,7 +46,7 @@ CREATE TEMP TABLE tokens (name text PRIMARY KEY, token text);
 GRANT ALL ON tokens TO "authenticated";
 
 CREATE FUNCTION pg_temp.login(uid uuid) RETURNS void LANGUAGE sql AS $$
-  SELECT set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true),
+  SELECT set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated', 'session_id', uid)::text, true),
          set_config('role', 'authenticated', true);
 $$;
 
@@ -197,6 +199,11 @@ SELECT results_eq(
   $$SELECT first_name, student_id, status FROM public.lookup_student_by_id(9001, ' TEST-0003 ')$$,
   $$VALUES ('Stu'::text, 'TEST-0003'::text, 'present'::public.attendance_status)$$,
   'scanners can look a student up by school ID'
+);
+SELECT results_eq(
+  $$SELECT student_id FROM public.lookup_student_by_id(9001, 'test-0003')$$,
+  $$VALUES ('TEST-0003'::text)$$,
+  'school ID lookups ignore case'
 );
 SELECT throws_ok(
   $$SELECT * FROM public.lookup_student_by_id(9001, 'NOPE-0000')$$,

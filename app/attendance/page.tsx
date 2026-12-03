@@ -4,7 +4,7 @@ import type { Metadata, Viewport } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import SiteNav, { ADMIN_MENU_LINKS, HOME_ADMIN_NAV_LINKS } from "@/components/NavigationHeader";
-import { getProfile, isAdmin } from "@/lib/auth";
+import { getProfile, isAdmin, requireUserId } from "@/lib/auth";
 import { checkInState, checkInWindow, type AttendanceEvent } from "@/lib/attendance";
 import { fetchMyAttendance, fetchScannableEvents } from "@/lib/attendance-server";
 import { createClient } from "@/lib/supabase/server";
@@ -42,7 +42,7 @@ export const viewport: Viewport = {
 
 type StudentRecord = {
   student_id: string;
-  courses: { name: string } | null;
+  courses: { short_name: string } | null;
   yearlevels: { name: string } | null;
 };
 
@@ -52,7 +52,7 @@ async function fetchStudentRecord(userId: string): Promise<StudentRecord | null>
 
   const { data, error } = await supabase
     .from("students")
-    .select("student_id, courses(name), yearlevels(name)")
+    .select("student_id, courses(short_name), yearlevels(name)")
     .eq("id", userId)
     .maybeSingle<StudentRecord>();
   if (error) throw error;
@@ -61,16 +61,20 @@ async function fetchStudentRecord(userId: string): Promise<StudentRecord | null>
 }
 
 export default async function AttendancePage() {
-  const [profile, admin] = await Promise.all([getProfile(), isAdmin()]);
-  const [student, scannable, history] = await Promise.all([
-    fetchStudentRecord(profile.id),
-    fetchScannableEvents(profile.id, admin),
-    fetchMyAttendance(profile.id),
+  // The user id comes from the token, so the attendance data loads alongside
+  // the profile instead of after it.
+  const userId = await requireUserId();
+  const [profile, admin, student, scannable, history] = await Promise.all([
+    getProfile(),
+    isAdmin(),
+    fetchStudentRecord(userId),
+    isAdmin().then((admin) => fetchScannableEvents(userId, admin)),
+    fetchMyAttendance(userId),
   ]);
   const canScan = admin || scannable.length > 0;
 
   const studentNumber = student?.student_id || profile.studentId;
-  const program = [student?.courses?.name, student?.yearlevels?.name].filter(Boolean).join(" · ") || profile.program;
+  const program = [student?.courses?.short_name, student?.yearlevels?.name].filter(Boolean).join(" · ") || profile.program;
   const present = history.filter((row) => row.status === "present");
   const lastCheckIn = present[0];
 
@@ -121,7 +125,9 @@ export default async function AttendancePage() {
         <div className="page-wrap">
           <PageHeader
             eyebrow="SOE HUB / ATTENDANCE"
-            title="Attendance"
+            title="ATTENDANCE"
+            displayTitle
+            titleWeight="semibold"
             description={
               student
                 ? "Show your pass at council events to get checked in, and look back at every event you've attended."
@@ -135,15 +141,8 @@ export default async function AttendancePage() {
               {/* ───────── Attendance pass ───────── */}
               <Frame className="animate-fade-in-up p-0">
                 <div className={`rounded-t-[5px] border-b-[3px] border-orange bg-navy px-5 py-4 ${BLUEPRINT_GRID}`}>
-                  <div className="mb-3 flex items-center justify-between">
+                  <div className="mb-3">
                     <span className="mono text-[10px] tracking-[0.12em] text-navy-tint uppercase">Attendance pass</span>
-                    <span className="mono flex items-center gap-1.5 text-[10px] text-navy-tint">
-                      <span className="relative flex size-1.5">
-                        <span className="absolute inline-flex size-full animate-ping rounded-full bg-yellow opacity-75" />
-                        <span className="relative inline-flex size-1.5 rounded-full bg-yellow" />
-                      </span>
-                      LIVE
-                    </span>
                   </div>
                   <div className="flex items-center gap-3.5">
                     {profile.avatarUrl ? (
@@ -170,8 +169,8 @@ export default async function AttendancePage() {
                 </div>
 
                 <div className="px-5 pt-7 pb-5">
+                  <StaticPass name={profile.name} studentId={studentNumber} />
                   <StudentToken name={profile.name} studentId={studentNumber} />
-                  <StaticPass studentId={studentNumber} />
                 </div>
               </Frame>
 
