@@ -5,6 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import SiteNav, { ADMIN_MENU_LINKS, HOME_ADMIN_NAV_LINKS } from "@/components/NavigationHeader";
 import { getProfile, isAdmin } from "@/lib/auth";
 import { fetchEventAttendance } from "@/lib/attendance-server";
+import { fetchEventFineSettings, fetchEventFineTotals, fetchFineGroups } from "@/lib/fines-server";
 import EventAttendance from "./EventAttendance";
 
 export const metadata: Metadata = {
@@ -17,13 +18,16 @@ export default async function EventAttendancePage(props: PageProps<"/admin/atten
 
   // Read-only, so the event loads alongside the admin check; non-admins are
   // redirected before any of it is used.
-  const [profile, admin, details] = await Promise.all([
+  const [profile, admin, details, fineSettings, fineTotals, fineGroups] = await Promise.all([
     getProfile(),
     isAdmin(),
     validId ? fetchEventAttendance(eventId) : null,
+    validId ? fetchEventFineSettings(eventId) : null,
+    validId ? fetchEventFineTotals(eventId) : null,
+    fetchFineGroups(),
   ]);
   if (!admin) redirect("/home");
-  if (!details) notFound();
+  if (!details || !fineSettings || !fineTotals) notFound();
 
   return (
     <>
@@ -43,6 +47,7 @@ export default async function EventAttendancePage(props: PageProps<"/admin/atten
           report={details.report}
           history={details.history}
           recorderName={profile.name}
+          fines={{ settings: fineSettings, totals: fineTotals, ...fineGroups }}
         />
       </div>
     </>

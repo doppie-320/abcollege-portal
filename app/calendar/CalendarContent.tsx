@@ -15,6 +15,7 @@ import { fetchCalendarMonth, type MonthData } from "@/lib/calendar-data";
 import { createClient } from "@/lib/supabase/client";
 import {
   EVENT_HAS_ATTENDANCE,
+  EVENT_HAS_PAID_FINES,
   EVENT_TAGS,
   MONTH_NAMES,
   TAG_LABELS,
@@ -293,10 +294,13 @@ export default function CalendarContent({
       const result = await settle(deleteEvent(target.id, withAttendance));
       // The optimistic removal ends with the transition, so the event comes back on its own.
       if (result.error === undefined) return;
+      const status = "status" in result ? result.status : undefined;
       toast(
-        "status" in result && result.status === EVENT_HAS_ATTENDANCE
+        status === EVENT_HAS_ATTENDANCE
           ? `"${target.name}" has attendance records now. Delete it again to review them.`
-          : `Couldn't delete "${target.name}". It's back on the calendar.`,
+          : status === EVENT_HAS_PAID_FINES
+            ? `Couldn't delete "${target.name}". ${result.error}`
+            : `Couldn't delete "${target.name}". It's back on the calendar.`,
       );
     });
   }
