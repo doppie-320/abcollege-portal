@@ -7,10 +7,12 @@ import SiteNav, { ADMIN_MENU_LINKS, HOME_ADMIN_NAV_LINKS } from "@/components/Na
 import { getProfile, isAdmin, requireUserId } from "@/lib/auth";
 import { checkInState, checkInWindow, type AttendanceEvent } from "@/lib/attendance";
 import { fetchMyAttendance, fetchScannableEvents } from "@/lib/attendance-server";
+import { fetchMyFines } from "@/lib/fines-server";
 import { createClient } from "@/lib/supabase/server";
 import LocalTime from "./LocalTime";
 import RegisterServiceWorker from "./RegisterServiceWorker";
 import HistoryList from "./HistoryList";
+import MyFines from "./MyFines";
 import { SplitBar } from "./motion";
 import StaticPass from "./StaticPass";
 import StudentToken from "./StudentToken";
@@ -64,12 +66,13 @@ export default async function AttendancePage() {
   // The user id comes from the token, so the attendance data loads alongside
   // the profile instead of after it.
   const userId = await requireUserId();
-  const [profile, admin, student, scannable, history] = await Promise.all([
+  const [profile, admin, student, scannable, history, fines] = await Promise.all([
     getProfile(),
     isAdmin(),
     fetchStudentRecord(userId),
     isAdmin().then((admin) => fetchScannableEvents(userId, admin)),
     fetchMyAttendance(userId),
+    fetchMyFines(),
   ]);
   const canScan = admin || scannable.length > 0;
 
@@ -138,41 +141,46 @@ export default async function AttendancePage() {
 
           {student ? (
             <div className="grid grid-cols-[380px_minmax(0,1fr)] items-start gap-6 max-[900px]:grid-cols-1">
-              {/* ───────── Attendance pass ───────── */}
-              <Frame className="animate-fade-in-up p-0">
-                <div className={`rounded-t-[5px] border-b-[3px] border-orange bg-navy px-5 py-4 ${BLUEPRINT_GRID}`}>
-                  <div className="mb-3">
-                    <span className="mono text-[10px] tracking-[0.12em] text-navy-tint uppercase">Attendance pass</span>
-                  </div>
-                  <div className="flex items-center gap-3.5">
-                    {profile.avatarUrl ? (
-                      <Image
-                        src={profile.avatarUrl}
-                        alt=""
-                        width={48}
-                        height={48}
-                        className="size-12 shrink-0 rounded-full border-2 border-paper object-cover shadow-[0_0_0_3px_rgba(217,83,30,0.4)]"
-                      />
-                    ) : (
-                      <span className="font-display flex size-12 shrink-0 items-center justify-center rounded-full border-2 border-paper bg-vellum text-[16px] font-semibold text-navy-deep shadow-[0_0_0_3px_rgba(217,83,30,0.4)]">
-                        {profile.initials}
-                      </span>
-                    )}
-                    <div className="min-w-0">
-                      <h2 className="mb-1 truncate text-[18px] leading-tight text-paper">{profile.name}</h2>
-                      <p className="mono mb-0.5 text-[13px] tracking-[0.06em] text-paper/90 tabular-nums">
-                        {studentNumber}
-                      </p>
-                      <p className="mb-0 truncate text-[11.5px] text-navy-tint">{program}</p>
+              <div className="flex min-w-0 flex-col gap-6">
+                {/* ───────── Attendance pass ───────── */}
+                <Frame className="animate-fade-in-up p-0">
+                  <div className={`rounded-t-[5px] border-b-[3px] border-orange bg-navy px-5 py-4 ${BLUEPRINT_GRID}`}>
+                    <div className="mb-3">
+                      <span className="mono text-[10px] tracking-[0.12em] text-navy-tint uppercase">Attendance pass</span>
+                    </div>
+                    <div className="flex items-center gap-3.5">
+                      {profile.avatarUrl ? (
+                        <Image
+                          src={profile.avatarUrl}
+                          alt=""
+                          width={48}
+                          height={48}
+                          className="size-12 shrink-0 rounded-full border-2 border-paper object-cover shadow-[0_0_0_3px_rgba(217,83,30,0.4)]"
+                        />
+                      ) : (
+                        <span className="font-display flex size-12 shrink-0 items-center justify-center rounded-full border-2 border-paper bg-vellum text-[16px] font-semibold text-navy-deep shadow-[0_0_0_3px_rgba(217,83,30,0.4)]">
+                          {profile.initials}
+                        </span>
+                      )}
+                      <div className="min-w-0">
+                        <h2 className="mb-1 truncate text-[18px] leading-tight text-paper">{profile.name}</h2>
+                        <p className="mono mb-0.5 text-[13px] tracking-[0.06em] text-paper/90 tabular-nums">
+                          {studentNumber}
+                        </p>
+                        <p className="mb-0 truncate text-[11.5px] text-navy-tint">{program}</p>
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <div className="px-5 pt-7 pb-5">
-                  <StaticPass name={profile.name} studentId={studentNumber} />
-                  <StudentToken name={profile.name} studentId={studentNumber} />
-                </div>
-              </Frame>
+                  <div className="px-5 pt-7 pb-5">
+                    <StaticPass name={profile.name} studentId={studentNumber} />
+                    <StudentToken name={profile.name} studentId={studentNumber} />
+                  </div>
+                </Frame>
+
+                {/* ───────── Fines ───────── */}
+                <MyFines fines={fines} />
+              </div>
 
               {/* ───────── History ───────── */}
               <Frame className="animate-fade-in-up p-0 [animation-delay:0.08s]">

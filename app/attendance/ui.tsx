@@ -4,6 +4,7 @@
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import type { AttendanceMethod, AttendanceStatus, checkInState } from "@/lib/attendance";
+import { FINE_STATUS_LABELS, type FineStatus } from "@/lib/fines";
 import LocalTime from "./LocalTime";
 import { CountUp } from "./motion";
 
@@ -57,6 +58,22 @@ export function AttendanceBadge({ status }: { status: AttendanceStatus }) {
 
 export function CheckInBadge({ state }: { state: CheckInState }) {
   return <Pill tone={CHECK_IN_TONES[state]} live={state === "open"} />;
+}
+
+const FINE_TONES: Record<FineStatus, Tone> = {
+  pending: { label: FINE_STATUS_LABELS.pending, dot: "bg-orange", text: "text-orange", border: "border-orange/40" },
+  paid: { label: FINE_STATUS_LABELS.paid, dot: "bg-blue", text: "text-blue", border: "border-blue/40" },
+  waived: { label: FINE_STATUS_LABELS.waived, dot: "bg-ink-soft", text: "text-ink-soft", border: "border-dashed border-rule" },
+};
+
+export const FINE_DOTS: Record<FineStatus, string> = {
+  pending: FINE_TONES.pending.dot,
+  paid: FINE_TONES.paid.dot,
+  waived: FINE_TONES.waived.dot,
+};
+
+export function FineBadge({ status }: { status: FineStatus }) {
+  return <Pill tone={FINE_TONES[status]} />;
 }
 
 const METHODS: Record<AttendanceMethod, { icon: IconName; label: string }> = {
@@ -377,6 +394,18 @@ export const ICON_PATHS = {
     <>
       <path d="M22 10 12 5 2 10l10 5 10-5Z" />
       <path d="M6 12v5c3 3 9 3 12 0v-5" />
+    </>
+  ),
+  coins: (
+    <>
+      <circle cx="8" cy="8" r="6" />
+      <path d="M18.09 10.37A6 6 0 1 1 10.34 18M7 6h1v4M16.71 13.88l.7.71-2.82 2.82" />
+    </>
+  ),
+  receipt: (
+    <>
+      <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z" />
+      <path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8M12 17.5v-11" />
     </>
   ),
 } satisfies Record<string, ReactNode>;

@@ -9,6 +9,9 @@ const SCHOOL_UTC_OFFSET = "+08:00";
 /** deleteEvent's status when the event has attendance records and wasn't told to delete them too. */
 export const EVENT_HAS_ATTENDANCE = "has_attendance";
 
+/** deleteEvent's status when students have paid fines for the event, which blocks deleting it. */
+export const EVENT_HAS_PAID_FINES = "has_paid_fines";
+
 export const EVENT_TAGS = ["EVENT", "ACADEMIC", "DEADLINE", "HOLIDAY"] as const;
 export type EventTag = (typeof EVENT_TAGS)[number];
 

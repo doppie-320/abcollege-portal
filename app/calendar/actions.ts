@@ -1,7 +1,7 @@
 'use server'
 
 import { ActionResult } from "@/lib/actionResult";
-import { EVENT_HAS_ATTENDANCE, validateEvent, type EventInput } from "@/lib/calendar";
+import { EVENT_HAS_ATTENDANCE, EVENT_HAS_PAID_FINES, validateEvent, type EventInput } from "@/lib/calendar";
 import { createClient } from "@/lib/supabase/server";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
@@ -101,8 +101,27 @@ export async function countEventAttendance(id: number): Promise<{ count: number 
     return { count };
 }
 
-/** Postgres foreign_key_violation: attendance_event_id_fkey refuses to drop an event's attendance silently. */
+/**
+ * Postgres foreign_key_violation: attendance_event_id_fkey and fine_overrides_event_id_fkey
+ * refuse to drop an event's attendance or fine decisions silently.
+ */
 const FOREIGN_KEY_VIOLATION = "23503";
+
+type SupabaseError = { message: string; hint?: string | null };
+
+/** Deletes the event with its attendance and fine decisions; refused while any fine is paid. */
+async function deleteWithRecords(supabase: SupabaseServerClient, id: number): Promise<ActionResult | null> {
+    const { error } = await supabase.rpc("delete_event_with_attendance", { p_event_id: id });
+    if (!error) return null;
+    if ((error as SupabaseError).message === "EVENT_HAS_PAID_FINES") {
+        return {
+            error: (error as SupabaseError).hint || "Students have paid fines for this event.",
+            status: EVENT_HAS_PAID_FINES,
+        };
+    }
+    console.error("[calendar] deleting event with attendance failed:", error);
+    return { error: "Couldn't delete the event. Please try again." };
+}
 
 /**
  * Deletes an event. If it has attendance records the delete is refused unless `withAttendance`
@@ -115,16 +134,22 @@ export async function deleteEvent(id: number, withAttendance = false): Promise<A
     if (denied) return { error: denied };
 
     if (withAttendance) {
-        const { error } = await supabase.rpc("delete_event_with_attendance", { p_event_id: id });
-        if (error) {
-            console.error("[calendar] deleting event with attendance failed:", error);
-            return { error: "Couldn't delete the event. Please try again." };
-        }
+        const failed = await deleteWithRecords(supabase, id);
+        if (failed) return failed;
     } else {
         const { data, error } = await supabase.from("events").delete().eq("event_id", id).select("event_id");
 
         if (error?.code === FOREIGN_KEY_VIOLATION) {
-            return { error: "This event has attendance records.", status: EVENT_HAS_ATTENDANCE };
+            const attendance = await countEventAttendance(id);
+            if (!("count" in attendance) || attendance.count > 0) {
+                return { error: "This event has attendance records.", status: EVENT_HAS_ATTENDANCE };
+            }
+            // No attendance, so what held it was fine decisions (waivers or adjustments),
+            // which mean nothing without the event. Paid fines still refuse.
+            const failed = await deleteWithRecords(supabase, id);
+            if (failed) return failed;
+            refresh();
+            return { success: true };
         }
         if (error || !data?.length) {
             console.error("[calendar] deleting event failed:", error ?? "no rows deleted");

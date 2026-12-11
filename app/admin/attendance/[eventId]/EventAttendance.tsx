@@ -12,6 +12,7 @@ import {
   type AttendanceStatus,
 } from "@/lib/attendance";
 import type { EventScanner } from "@/lib/attendance-server";
+import type { EventFineSettings, FineOption, FineTotals } from "@/lib/fines";
 import { normalizeStudentId } from "@/lib/student-id";
 import LocalTime from "@/app/attendance/LocalTime";
 import { SplitBar } from "@/app/attendance/motion";
@@ -32,6 +33,7 @@ import {
 import { assignScanner, removeAttendance, removeScanner, setAttendance } from "../actions";
 import ActionForm from "../ActionForm";
 import EventSettings, { type AttendanceSettings } from "./EventSettings";
+import FineSettings from "./FineSettings";
 import RosterTable, { rosterName, type RosterRow } from "./RosterTable";
 
 const ICON_BUTTON =
@@ -98,6 +100,7 @@ export default function EventAttendance({
   report: savedReport,
   history,
   recorderName,
+  fines,
 }: {
   event: AttendanceEvent;
   scanners: EventScanner[];
@@ -106,6 +109,7 @@ export default function EventAttendance({
   history: AttendanceHistoryEntry[];
   /** Shown as "by …" on manual records until the saved row arrives. */
   recorderName: string;
+  fines: { settings: EventFineSettings; totals: FineTotals; courses: FineOption[]; yearLevels: FineOption[] };
 }) {
   const saved = useMemo<PageState>(
     () => ({ event: savedEvent, scanners: savedScanners, report: savedReport }),
@@ -390,6 +394,21 @@ export default function EventAttendance({
             <PanelHeader icon="sliders" title="Check-in settings" />
             <div className="px-5 py-4">
               <EventSettings event={event} onSave={(settings) => apply({ type: "settings", settings })} />
+            </div>
+          </Frame>
+
+          {/* ───────── Fines ───────── */}
+          <Frame className="animate-fade-in-up p-0 [animation-delay:0.14s]">
+            <PanelHeader icon="coins" title="Fines" />
+            <div className="px-5 py-4">
+              <FineSettings
+                eventId={event.event_id}
+                takesAttendance={event.takes_attendance}
+                settings={fines.settings}
+                courses={fines.courses}
+                yearLevels={fines.yearLevels}
+                totals={fines.totals}
+              />
             </div>
           </Frame>
         </div>

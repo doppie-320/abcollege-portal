@@ -10,7 +10,7 @@ type AdminModule = {
   description: string;
   tag: string;
   cta: string;
-  icon: "review" | "attendance" | "suggestions";
+  icon: "review" | "attendance" | "fines" | "suggestions";
 };
 
 const ADMIN_MODULES: readonly AdminModule[] = [
@@ -31,6 +31,15 @@ const ADMIN_MODULES: readonly AdminModule[] = [
     tag: "Events",
     cta: "Manage Attendance",
     icon: "attendance",
+  },
+  {
+    href: "/admin/fines",
+    title: "Fines",
+    description:
+      "Review fines for missed events, record payments, and adjust or waive them with a reason.",
+    tag: "Payments",
+    cta: "Manage Fines",
+    icon: "fines",
   },
   {
     href: "/suggestions",
@@ -142,6 +151,25 @@ function ModuleIcon({ name }: { name: AdminModule["icon"] }) {
       >
         <path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2" />
         <path d="m8 12 3 3 5-6" />
+      </svg>
+    );
+  }
+
+  if (name === "fines") {
+    return (
+      <svg
+        width="22"
+        height="22"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <circle cx="8" cy="8" r="6" />
+        <path d="M18.09 10.37A6 6 0 1 1 10.34 18M7 6h1v4M16.71 13.88l.7.71-2.82 2.82" />
       </svg>
     );
   }
