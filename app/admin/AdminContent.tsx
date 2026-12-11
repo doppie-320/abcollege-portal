@@ -10,7 +10,7 @@ type AdminModule = {
   description: string;
   tag: string;
   cta: string;
-  icon: "review" | "attendance" | "fines";
+  icon: "review" | "attendance" | "fines" | "suggestions";
 };
 
 const ADMIN_MODULES: readonly AdminModule[] = [
@@ -40,6 +40,15 @@ const ADMIN_MODULES: readonly AdminModule[] = [
     tag: "Payments",
     cta: "Manage Fines",
     icon: "fines",
+  },
+  {
+    href: "/suggestions",
+    title: "Suggestion Box",
+    description:
+      "Read what students suggest and take down anything inappropriate.",
+    tag: "Feedback",
+    cta: "Open Inbox",
+    icon: "suggestions",
   },
 ];
 
@@ -161,6 +170,25 @@ function ModuleIcon({ name }: { name: AdminModule["icon"] }) {
       >
         <circle cx="8" cy="8" r="6" />
         <path d="M18.09 10.37A6 6 0 1 1 10.34 18M7 6h1v4M16.71 13.88l.7.71-2.82 2.82" />
+      </svg>
+    );
+  }
+
+  if (name === "suggestions") {
+    return (
+      <svg
+        width="22"
+        height="22"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" />
+        <path d="M9 18h6M10 22h4" />
       </svg>
     );
   }
