@@ -51,6 +51,10 @@ INSERT INTO public.events (event_id, event_name, event_start, event_end, tag, ta
   (9203, 'Closed free event',  now() - interval '3 hours',    now() - interval '2 hours', 'GENERAL', true,  0),
   (9204, 'Untracked event',    now() - interval '3 hours',    now() - interval '2 hours', 'GENERAL', false, 50);
 
+-- Fines set on other events (seed data, or local testing) would fine these
+-- students too. Rolled back with everything else.
+UPDATE public.events SET fine_amount = 0 WHERE event_id NOT BETWEEN 9201 AND 9204;
+
 INSERT INTO public.attendance (event_id, user_id, status, method) VALUES
   (9201, 'f0000000-0000-0000-0000-000000000002', 'present',  'manual'),
   (9201, 'f0000000-0000-0000-0000-000000000004', 'rejected', 'manual');
