@@ -1,6 +1,6 @@
 "use server";
 
-import { isApproved } from "@/lib/auth";
+import { getAccountStatus } from "@/lib/auth";
 import {
   validateSuggestion,
   type Suggestion,
@@ -33,7 +33,7 @@ async function requireApprovedUser(supabase: SupabaseServerClient) {
   } = await supabase.auth.getUser();
   if (error) throw error;
   if (!user) throw new Error("You must be signed in to manage suggestions.");
-  if (!(await isApproved(supabase, user.id))) {
+  if ((await getAccountStatus(supabase, user.id)) !== "approved") {
     throw new Error("Only approved accounts can manage suggestions.");
   }
   return user;
