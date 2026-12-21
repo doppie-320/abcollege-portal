@@ -550,7 +550,12 @@
     top: calc(var(--nav-offset, 0px) + 20px);
     max-height: calc(100vh - var(--nav-offset, 0px) - 40px);
     overflow-y: auto;
+    scrollbar-width: none;
     transition: top 0.25s ease;
+  }
+
+  .aboutAside::-webkit-scrollbar {
+    display: none;
   }
 
   /* Anchors land below the sticky header instead of underneath it. */

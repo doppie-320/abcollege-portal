@@ -59,7 +59,7 @@ const LINK =
 export function AboutSidebar() {
   return (
     <aside className="aboutAside">
-      <nav aria-label="About page outline" className="tick-frame p-4">
+      <nav aria-label="About page outline" className="tick-frame bg-transparent p-4">
         <span className="tick-bl" aria-hidden="true" />
         <span className="tick-br" aria-hidden="true" />
         <p className="mono mb-3 border-b border-rule-soft pb-2 text-[10px] tracking-[0.12em] text-ink-soft uppercase">
