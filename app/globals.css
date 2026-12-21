@@ -563,6 +563,13 @@
     scroll-margin-top: calc(var(--nav-offset, 0px) + 24px);
   }
 
+  /* Outline links glide to their section; skipped for reduced-motion users. */
+  @media (prefers-reduced-motion: no-preference) {
+    html:has(.aboutAnchor) {
+      scroll-behavior: smooth;
+    }
+  }
+
   @media (max-width: 900px) {
     .aboutLayout {
       grid-template-columns: minmax(0, 1fr);
