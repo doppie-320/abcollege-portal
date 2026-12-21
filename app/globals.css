@@ -530,6 +530,50 @@
     padding: 36px 32px 80px;
   }
 
+  /* ---------- About page guide ---------- */
+  .aboutLayout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 264px;
+    grid-template-areas: 'content outline';
+    gap: 48px;
+    align-items: start;
+  }
+
+  .aboutContent {
+    grid-area: content;
+  }
+
+  /* Follows the reader down the guide; --nav-offset (set by SiteNav) keeps it clear of the nav bar. */
+  .aboutAside {
+    grid-area: outline;
+    position: sticky;
+    top: calc(var(--nav-offset, 0px) + 20px);
+    max-height: calc(100vh - var(--nav-offset, 0px) - 40px);
+    overflow-y: auto;
+    transition: top 0.25s ease;
+  }
+
+  /* Anchors land below the sticky header instead of underneath it. */
+  .aboutAnchor {
+    scroll-margin-top: calc(var(--nav-offset, 0px) + 24px);
+  }
+
+  @media (max-width: 900px) {
+    .aboutLayout {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas:
+        'outline'
+        'content';
+      gap: 28px;
+    }
+
+    .aboutAside {
+      position: static;
+      max-height: 300px;
+      overflow-y: auto;
+    }
+  }
+
   /* ---------- Corner-tick card: the recurring structural motif ---------- */
   .tick-frame {
     position: relative;
