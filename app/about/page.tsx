@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import SiteNav, { ADMIN_MENU_LINKS, HOME_ADMIN_NAV_LINKS } from "@/components/NavigationHeader";
 import { getProfile, isAdmin } from "@/lib/auth";
 import { AboutGuide, AboutSidebar } from "./AboutGuide";
+import ScrollToTop from "./ScrollToTop";
 
 export const instant = false;
 
@@ -41,6 +42,7 @@ export default async function AboutPage() {
           <AboutSidebar />
         </div>
       </main>
+      <ScrollToTop />
     </>
   );
 }
